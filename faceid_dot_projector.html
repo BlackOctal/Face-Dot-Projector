@@ -1,0 +1,257 @@
+
+<div id="root" style="position:relative;width:100%;height:600px;background:#000;overflow:hidden;border-radius:12px;font-family:'Space Mono',monospace;">
+
+  <!-- Start Screen -->
+  <div id="startScreen" style="position:absolute;inset:0;z-index:20;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:14px;">
+      <div id="dotGrid" style="display:grid;grid-template-columns:repeat(7,10px);gap:6px;"></div>
+      <div style="font-size:11px;letter-spacing:0.3em;color:rgba(255,255,255,0.4);text-transform:uppercase;">Dot Projector</div>
+      <div style="font-size:9px;letter-spacing:0.2em;color:#ff3b00;text-transform:uppercase;">TrueDepth Simulator</div>
+    </div>
+    <button id="startBtn" style="background:transparent;border:1px solid rgba(255,59,0,0.6);color:#ff3b00;font-family:'Space Mono',monospace;font-size:10px;letter-spacing:0.2em;text-transform:uppercase;padding:12px 32px;border-radius:40px;cursor:pointer;">
+      Enable Camera
+    </button>
+    <div style="font-size:9px;color:rgba(255,255,255,0.2);text-align:center;max-width:220px;line-height:1.7;letter-spacing:0.05em;">
+      Uses MediaPipe FaceMesh to simulate structured-light dot projection. Camera stays on-device.
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div id="loadScreen" style="display:none;position:absolute;inset:0;z-index:19;background:#000;flex-direction:column;align-items:center;justify-content:center;gap:14px;">
+    <div style="width:120px;height:1px;background:rgba(255,255,255,0.1);overflow:hidden;position:relative;">
+      <div id="loadBar" style="position:absolute;top:0;left:-100%;width:100%;height:100%;background:#ff3b00;transition:left 1.2s ease;"></div>
+    </div>
+    <div style="font-size:9px;letter-spacing:0.2em;color:rgba(255,255,255,0.3);">Loading face model...</div>
+  </div>
+
+  <!-- Camera + Canvas -->
+  <video id="vid" autoplay playsinline muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);filter:brightness(0.08) grayscale(1);z-index:1;"></video>
+  <canvas id="cvs" style="position:absolute;inset:0;width:100%;height:100%;z-index:3;transform:scaleX(-1);"></canvas>
+
+  <!-- Scanlines -->
+  <div style="position:absolute;inset:0;z-index:4;pointer-events:none;background:repeating-linear-gradient(to bottom,transparent 0px,transparent 3px,rgba(0,0,0,0.07) 3px,rgba(0,0,0,0.07) 4px);"></div>
+  <!-- Vignette -->
+  <div style="position:absolute;inset:0;z-index:4;pointer-events:none;background:radial-gradient(ellipse at center,transparent 35%,rgba(0,0,0,0.8) 100%);"></div>
+
+  <!-- Corner brackets -->
+  <div style="position:absolute;top:14px;left:14px;width:30px;height:30px;z-index:6;pointer-events:none;border-top:2px solid rgba(255,59,0,0.6);border-left:2px solid rgba(255,59,0,0.6);"></div>
+  <div style="position:absolute;top:14px;right:14px;width:30px;height:30px;z-index:6;pointer-events:none;border-top:2px solid rgba(255,59,0,0.6);border-right:2px solid rgba(255,59,0,0.6);"></div>
+  <div style="position:absolute;bottom:60px;left:14px;width:30px;height:30px;z-index:6;pointer-events:none;border-bottom:2px solid rgba(255,59,0,0.6);border-left:2px solid rgba(255,59,0,0.6);"></div>
+  <div style="position:absolute;bottom:60px;right:14px;width:30px;height:30px;z-index:6;pointer-events:none;border-bottom:2px solid rgba(255,59,0,0.6);border-right:2px solid rgba(255,59,0,0.6);"></div>
+
+  <!-- HUD Top -->
+  <div style="position:absolute;top:0;left:0;right:0;z-index:7;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(to bottom,rgba(0,0,0,0.6),transparent);">
+    <div style="display:flex;align-items:center;gap:8px;">
+      <div id="statusDot" style="width:7px;height:7px;border-radius:50%;background:#444;transition:all 0.3s;"></div>
+      <span id="statusTxt" style="font-size:10px;letter-spacing:0.15em;color:#ff3b00;">STANDBY</span>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-size:8px;letter-spacing:0.12em;color:rgba(255,255,255,0.35);text-transform:uppercase;">Landmarks</div>
+      <div id="lmCount" style="font-size:11px;color:#ff3b00;">—</div>
+    </div>
+  </div>
+
+  <!-- Bottom Panel -->
+  <div style="position:absolute;bottom:0;left:0;right:0;z-index:7;padding:10px 16px 16px;background:linear-gradient(to top,rgba(0,0,0,0.8),transparent);display:flex;justify-content:space-between;align-items:flex-end;">
+    <div>
+      <div id="faceStatus" style="font-size:9px;letter-spacing:0.15em;color:#ff3b00;text-transform:uppercase;margin-bottom:8px;">Awaiting face data...</div>
+      <div style="display:flex;gap:20px;">
+        <div><div style="font-size:8px;color:rgba(255,255,255,0.3);letter-spacing:0.1em;">DOTS</div><div id="mDots" style="font-size:12px;color:rgba(255,255,255,0.8);">—</div></div>
+        <div><div style="font-size:8px;color:rgba(255,255,255,0.3);letter-spacing:0.1em;">DEPTH</div><div id="mDepth" style="font-size:12px;color:rgba(255,255,255,0.8);">—</div></div>
+        <div><div style="font-size:8px;color:rgba(255,255,255,0.3);letter-spacing:0.1em;">MODE</div><div id="mMode" style="font-size:12px;color:rgba(255,255,255,0.8);">IR</div></div>
+      </div>
+    </div>
+    <button id="modeBtn" style="background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);color:rgba(255,255,255,0.5);font-family:'Space Mono',monospace;font-size:8px;letter-spacing:0.12em;text-transform:uppercase;padding:7px 12px;border-radius:20px;cursor:pointer;">
+      Switch Mode
+    </button>
+  </div>
+</div>
+
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+<script>
+(function(){
+  const vid = document.getElementById('vid');
+  const cvs = document.getElementById('cvs');
+  const ctx = cvs.getContext('2d');
+
+  const MODES = ['ir','mesh','contour'];
+  let modeIdx = 0;
+  let faceFound = false;
+
+  const COLORS = {
+    ir:      { dot:'#ff3b00', glow:'rgba(255,59,0,0.5)',  r:1.5, gr:5 },
+    mesh:    { dot:'#00d4ff', glow:'rgba(0,212,255,0.4)', r:1.1, gr:3 },
+    contour: { dot:'#30d158', glow:'rgba(48,209,88,0.4)', r:1.7, gr:6 },
+  };
+
+  const CONTOUR = [
+    10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109,
+    33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246,
+    362,382,381,380,374,373,390,249,263,466,388,387,386,385,384,398,
+    61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146,
+    1,2,98,327,70,63,105,66,107,55,65,52,53,46,276,283,282,295,285,300,293,334,296,336
+  ];
+
+  const MESH_LINES = [
+    [10,338],[338,297],[297,332],[332,284],[284,251],[251,389],[389,356],[356,454],[454,323],[323,361],
+    [361,288],[288,397],[397,365],[365,379],[379,378],[378,400],[400,377],[377,152],[152,148],[148,176],
+    [33,7],[7,163],[163,144],[144,145],[145,153],[153,154],[154,155],[155,133],
+    [362,382],[382,381],[381,380],[380,374],[374,373],[373,390],[390,249],[249,263],
+    [61,185],[185,40],[40,39],[39,37],[37,0],[0,267],[267,269],[269,270],[270,409]
+  ];
+
+  function getMode(){ return MODES[modeIdx]; }
+  function getColor(){ return COLORS[getMode()]; }
+
+  function setAccent(c){
+    document.getElementById('statusTxt').style.color = c;
+    document.getElementById('faceStatus').style.color = c;
+    const btns = document.querySelectorAll('#root > div > div > div');
+  }
+
+  function resize(){
+    const el = document.getElementById('root');
+    cvs.width  = el.offsetWidth;
+    cvs.height = el.offsetHeight;
+  }
+
+  function drawDots(landmarks){
+    const cfg = getColor();
+    const mode = getMode();
+    const indices = mode === 'contour' ? CONTOUR : landmarks.map((_,i)=>i);
+
+    if(mode === 'mesh'){
+      ctx.strokeStyle = cfg.dot + '30';
+      ctx.lineWidth = 0.5;
+      MESH_LINES.forEach(([a,b])=>{
+        if(a>=landmarks.length||b>=landmarks.length) return;
+        const la=landmarks[a], lb=landmarks[b];
+        ctx.beginPath();
+        ctx.moveTo(la.x*cvs.width, la.y*cvs.height);
+        ctx.lineTo(lb.x*cvs.width, lb.y*cvs.height);
+        ctx.stroke();
+      });
+    }
+
+    indices.forEach(i=>{
+      if(i>=landmarks.length) return;
+      const lm = landmarks[i];
+      const x = lm.x * cvs.width;
+      const y = lm.y * cvs.height;
+      const depth = 1 - Math.min(1, Math.max(0, (lm.z + 0.15)/0.3));
+      const r = cfg.r * (0.6 + depth*0.7);
+      const alpha = 0.5 + depth*0.5;
+
+      const g = ctx.createRadialGradient(x,y,0,x,y,cfg.gr);
+      g.addColorStop(0, cfg.glow);
+      g.addColorStop(1, 'transparent');
+      ctx.beginPath();
+      ctx.arc(x,y,cfg.gr,0,Math.PI*2);
+      ctx.fillStyle = g;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(x,y,r,0,Math.PI*2);
+      ctx.fillStyle = cfg.dot + Math.round(alpha*255).toString(16).padStart(2,'0');
+      ctx.fill();
+    });
+
+    document.getElementById('mDots').textContent = indices.length;
+    const zv = landmarks.map(l=>l.z);
+    const zr = Math.max(...zv)-Math.min(...zv);
+    document.getElementById('mDepth').textContent = zr.toFixed(2);
+  }
+
+  function onResults(results){
+    ctx.clearRect(0,0,cvs.width,cvs.height);
+    const has = results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0;
+
+    if(has !== faceFound){
+      faceFound = has;
+      if(has){
+        document.getElementById('faceStatus').textContent = '● Face geometry acquired';
+        document.getElementById('faceStatus').style.color = '#30d158';
+        document.getElementById('statusDot').style.background = '#30d158';
+        document.getElementById('statusDot').style.boxShadow = '0 0 8px #30d158';
+        document.getElementById('statusTxt').textContent = 'TRACKING';
+      } else {
+        document.getElementById('faceStatus').textContent = 'Scanning for face...';
+        document.getElementById('faceStatus').style.color = '#ff3b00';
+        document.getElementById('statusDot').style.background = '#ff3b00';
+        document.getElementById('statusDot').style.boxShadow = '0 0 8px #ff3b00';
+        document.getElementById('statusTxt').textContent = 'SCANNING';
+        document.getElementById('mDots').textContent = '—';
+        document.getElementById('mDepth').textContent = '—';
+      }
+    }
+
+    if(has){
+      drawDots(results.multiFaceLandmarks[0]);
+      document.getElementById('lmCount').textContent = results.multiFaceLandmarks[0].length;
+    }
+  }
+
+  document.getElementById('modeBtn').onclick = function(){
+    modeIdx = (modeIdx+1) % MODES.length;
+    const m = getMode();
+    document.getElementById('mMode').textContent = m.toUpperCase();
+    const c = {ir:'#ff3b00', mesh:'#00d4ff', contour:'#30d158'}[m];
+    document.getElementById('statusTxt').style.color = c;
+    document.getElementById('faceStatus').style.color = c;
+    document.getElementById('lmCount').style.color = c;
+  };
+
+  document.getElementById('startBtn').onclick = async function(){
+    document.getElementById('startScreen').style.display = 'none';
+    const ls = document.getElementById('loadScreen');
+    ls.style.display = 'flex';
+    setTimeout(()=>{ document.getElementById('loadBar').style.left = '0'; }, 50);
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video:{ facingMode:'user', width:{ideal:1280}, height:{ideal:720} }, audio:false
+      });
+      vid.srcObject = stream;
+      await new Promise(r=>{ vid.onloadedmetadata=r; });
+      vid.play();
+
+      const fm = new FaceMesh({ locateFile: f=>`https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}` });
+      fm.setOptions({ maxNumFaces:1, refineLandmarks:true, minDetectionConfidence:0.5, minTrackingConfidence:0.5 });
+      fm.onResults(onResults);
+
+      const cam = new Camera(vid, {
+        onFrame: async ()=>{ resize(); await fm.send({image:vid}); },
+        width:1280, height:720
+      });
+      cam.start().then(()=>{
+        ls.style.display = 'none';
+        document.getElementById('statusDot').style.background = '#ff3b00';
+        document.getElementById('statusDot').style.boxShadow = '0 0 8px #ff3b00';
+        document.getElementById('statusTxt').textContent = 'SCANNING';
+        vid.style.filter = 'brightness(0.1) grayscale(1)';
+      });
+    } catch(e){
+      ls.style.display = 'none';
+      document.getElementById('startScreen').style.display = 'flex';
+      alert('Camera access denied. Please allow camera permissions and try again.');
+    }
+  };
+
+  // Build intro dot grid
+  const g = document.getElementById('dotGrid');
+  for(let i=0;i<49;i++){
+    const s=document.createElement('span');
+    s.style.cssText=`width:9px;height:9px;border-radius:50%;background:#ff3b00;box-shadow:0 0 5px rgba(255,59,0,0.5);display:block;opacity:0;animation:da 0.03s ${i*20}ms forwards;`;
+    g.appendChild(s);
+  }
+
+  const style = document.createElement('style');
+  style.textContent = '@keyframes da{to{opacity:1}}';
+  document.head.appendChild(style);
+
+  resize();
+  window.addEventListener('resize', resize);
+})();
+</script>
